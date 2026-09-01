@@ -143,6 +143,32 @@ def _redact(value: Any, fields: frozenset[str]) -> Any:
     return value
 
 
+def _visible_fields(fn: FunctionSpec, config: Config) -> tuple:
+    """Drop ``ITFLOW_HIDDEN_FIELDS`` from a tool's parameters.
+
+    The input-side counterpart to ``ITFLOW_REDACT_FIELDS``: a hidden field is
+    absent from the tool schema, so the AI cannot set it and ITFlow's own
+    default applies. Required fields are never hidden, since removing one would
+    leave a tool that cannot succeed.
+    """
+    if not config.hidden_fields:
+        return fn.fields
+    hidden = frozenset(config.hidden_fields)
+    kept = []
+    for fl in fn.fields:
+        if fl.name.lower() in hidden:
+            if not fl.required:
+                continue
+            logger.warning(
+                "Not hiding required field %r on %s; ITFLOW_HIDDEN_FIELDS cannot "
+                "remove a field the endpoint needs.",
+                fl.name,
+                fn.name,
+            )
+        kept.append(fl)
+    return tuple(kept)
+
+
 def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Callable:
     async def impl(**kwargs: Any) -> dict[str, Any]:
         args = {k: v for k, v in kwargs.items() if v is not None}
@@ -240,7 +266,7 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
             continue
         impl_name = f"_impl_{module.name}_{fn.name}"
         impl = _make_impl(state, module, fn)
-        source = _build_handler_source(fn.fields, impl_name)
+        source = _build_handler_source(_visible_fields(fn, config), impl_name)
         namespace: dict[str, Any] = {impl_name: impl}
         exec(compile(source, f"<tool:{_tool_name(module.name, fn.name)}>", "exec"), namespace)
         handler: Callable = namespace["handler"]
@@ -275,6 +301,7 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
             "itflow_api_key_password_configured": bool(cfg.itflow_api_key_password),
             "tool_permissions": list(cfg.tool_permissions),
             "redact_fields": list(cfg.redact_fields),
+            "hidden_fields": list(cfg.hidden_fields),
             "public_replies_only": cfg.public_replies_only,
             "verify_ssl": cfg.verify_ssl,
             "timeout_seconds": cfg.timeout_seconds,

@@ -32,6 +32,7 @@ ENV_ALLOWED_HOSTS = "MCP_ALLOWED_HOSTS"
 ENV_ALLOWED_ORIGINS = "MCP_ALLOWED_ORIGINS"
 ENV_TOOL_PERMISSIONS = "MCP_TOOL_PERMISSIONS"
 ENV_REDACT_FIELDS = "ITFLOW_REDACT_FIELDS"
+ENV_HIDDEN_FIELDS = "ITFLOW_HIDDEN_FIELDS"
 ENV_PUBLIC_REPLIES_ONLY = "ITFLOW_PUBLIC_REPLIES_ONLY"
 
 # Tool permission levels, in escalating order. Each level gates a set of
@@ -112,6 +113,7 @@ class Config:
     allowed_origins: tuple[str, ...] = ()
     tool_permissions: tuple[str, ...] = DEFAULT_TOOL_PERMISSIONS
     redact_fields: tuple[str, ...] = ()
+    hidden_fields: tuple[str, ...] = ()
     public_replies_only: bool = True
 
     def allows_action(self, action: str) -> bool:
@@ -205,5 +207,6 @@ def load_config() -> Config:
         allowed_origins=_env_list(ENV_ALLOWED_ORIGINS),
         tool_permissions=_env_permissions(ENV_TOOL_PERMISSIONS),
         redact_fields=tuple(v.lower() for v in _env_list(ENV_REDACT_FIELDS)),
+        hidden_fields=tuple(v.lower() for v in _env_list(ENV_HIDDEN_FIELDS)),
         public_replies_only=_env_bool(ENV_PUBLIC_REPLIES_ONLY, True),
     )
