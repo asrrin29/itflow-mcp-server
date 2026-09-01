@@ -130,10 +130,33 @@ def _decrypt_password(config: Config) -> dict[str, Any] | None:
     return None
 
 
+def _redact(value: Any, fields: frozenset[str]) -> Any:
+    """Recursively drop ``fields`` from every record in an API payload.
+
+    Field names are matched case-insensitively. Applied to responses rather than
+    requests, so a field stays usable for filtering while never being disclosed.
+    """
+    if isinstance(value, dict):
+        return {k: _redact(v, fields) for k, v in value.items() if k.lower() not in fields}
+    if isinstance(value, list):
+        return [_redact(item, fields) for item in value]
+    return value
+
+
 def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Callable:
     async def impl(**kwargs: Any) -> dict[str, Any]:
         args = {k: v for k, v in kwargs.items() if v is not None}
         client = await state.get_client()
+
+        # Internal notes must never reach the agent, so the reply type is pinned
+        # here rather than exposed as a tool parameter the model could set.
+        if (
+            module.name == "ticket_replies"
+            and fn.name == "read"
+            and state.config.public_replies_only
+        ):
+            args["type"] = "Public"
+
         try:
             if fn.name == "read":
                 payload = await client.read(
@@ -150,6 +173,8 @@ def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Call
                 )
         except (ITFlowError, ConfigError) as exc:
             raise ToolError(str(exc)) from exc
+        if state.config.redact_fields:
+            payload = _redact(payload, frozenset(state.config.redact_fields))
         return payload
 
     return impl
@@ -249,6 +274,8 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
             "itflow_api_key_configured": bool(cfg.itflow_api_key),
             "itflow_api_key_password_configured": bool(cfg.itflow_api_key_password),
             "tool_permissions": list(cfg.tool_permissions),
+            "redact_fields": list(cfg.redact_fields),
+            "public_replies_only": cfg.public_replies_only,
             "verify_ssl": cfg.verify_ssl,
             "timeout_seconds": cfg.timeout_seconds,
             "ready": bool(cfg.itflow_base_url and cfg.itflow_api_key),

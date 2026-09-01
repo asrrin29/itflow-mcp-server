@@ -31,6 +31,8 @@ ENV_HTTP_PORT = "MCP_HTTP_PORT"
 ENV_ALLOWED_HOSTS = "MCP_ALLOWED_HOSTS"
 ENV_ALLOWED_ORIGINS = "MCP_ALLOWED_ORIGINS"
 ENV_TOOL_PERMISSIONS = "MCP_TOOL_PERMISSIONS"
+ENV_REDACT_FIELDS = "ITFLOW_REDACT_FIELDS"
+ENV_PUBLIC_REPLIES_ONLY = "ITFLOW_PUBLIC_REPLIES_ONLY"
 
 # Tool permission levels, in escalating order. Each level gates a set of
 # tools based on what the underlying ITFlow call does to an object:
@@ -109,6 +111,8 @@ class Config:
     allowed_hosts: tuple[str, ...] = ()
     allowed_origins: tuple[str, ...] = ()
     tool_permissions: tuple[str, ...] = DEFAULT_TOOL_PERMISSIONS
+    redact_fields: tuple[str, ...] = ()
+    public_replies_only: bool = True
 
     def allows_action(self, action: str) -> bool:
         """Whether a tool whose action tier is ``action`` (read/write/delete) is permitted."""
@@ -200,4 +204,6 @@ def load_config() -> Config:
         allowed_hosts=_env_list(ENV_ALLOWED_HOSTS),
         allowed_origins=_env_list(ENV_ALLOWED_ORIGINS),
         tool_permissions=_env_permissions(ENV_TOOL_PERMISSIONS),
+        redact_fields=tuple(v.lower() for v in _env_list(ENV_REDACT_FIELDS)),
+        public_replies_only=_env_bool(ENV_PUBLIC_REPLIES_ONLY, True),
     )
