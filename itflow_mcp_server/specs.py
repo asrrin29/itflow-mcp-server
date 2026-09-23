@@ -565,7 +565,7 @@ MODULES: tuple[ModuleSpec, ...] = (
     ),
     ModuleSpec(
         name="tickets",
-        purpose="Help desk and issue tracking. Update/delete are not implemented; use resolve to close.",
+        purpose="Help desk and issue tracking. There is no update or delete; append a ticket_replies entry to add an update to an existing ticket, and use resolve to close one.",
         functions=(
             _read(
                 (
@@ -595,6 +595,46 @@ MODULES: tuple[ModuleSpec, ...] = (
                 "resolve",
                 "Resolve/close a ticket. Sets status to Resolved and records the resolution timestamp.",
                 fields=(f("ticket_id", "int", "ID of the ticket to resolve.", required=True),),
+            ),
+        ),
+    ),
+    ModuleSpec(
+        name="ticket_replies",
+        purpose=(
+            "Replies and notes on existing tickets. This is how a ticket gets updated "
+            "after it is opened, since tickets themselves have no update endpoint."
+        ),
+        functions=(
+            _read(
+                (
+                    f("ticket_reply_id", "int", "Get a specific reply by its own ID."),
+                    f("ticket_id", "int", "Return all replies on a single ticket."),
+                    f("limit", "int", "Max records to return (default 50).", default=50),
+                    f("offset", "int", "Number of records to skip for pagination.", default=0),
+                ),
+                notes=(
+                    "Reply type cannot be chosen by the caller. When "
+                    "ITFLOW_PUBLIC_REPLIES_ONLY is enabled (the default) this tool "
+                    "returns Public replies only, so internal engineer notes are never "
+                    "exposed to the agent."
+                ),
+            ),
+            FunctionSpec(
+                "create",
+                "Append a reply to an existing ticket, optionally changing its status. Use this to add an update to a ticket rather than opening a new one.",
+                fields=(
+                    f("ticket_id", "int", "Ticket to reply to.", required=True),
+                    f("ticket_reply", "str", "Reply body. HTML is allowed, same as the UI.", required=True),
+                    _client_id(),
+                    f(
+                        "ticket_reply_type",
+                        "str",
+                        "'Internal' (default) or 'Public'. Public emails the contact and any watchers and counts as the ticket's first response, so only use it when the caller should be notified.",
+                    ),
+                    f("ticket_reply_time_worked", "str", "Time worked in HH:MM:SS. Defaults to 00:00:00."),
+                    f("ticket_status", "int", "Optionally set the ticket status at the same time. Status 4 resolves the ticket."),
+                ),
+                notes="The reply is attributed to the user the API key runs as, so ticket history stays accurate.",
             ),
         ),
     ),

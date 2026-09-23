@@ -178,6 +178,9 @@ itflow-mcp-server serve-http
 | `MCP_ALLOWED_HOSTS` | no | Comma-separated `Host` allowlist for the HTTP transport (see note below). |
 | `MCP_ALLOWED_ORIGINS` | no | Comma-separated browser `Origin` allowlist for the HTTP transport. |
 | `MCP_TOOL_PERMISSIONS` | no | Which tools the AI may use, by what they do to an object: `read` (fetch only), `write` (create/modify), `delete` (remove — dangerous). Comma-separated, e.g. `read,write`. Default (unset): `read`. See [Tool permissions](#tool-permissions). |
+| `ITFLOW_REDACT_FIELDS` | no | Comma-separated field names stripped from every API response before the AI sees them, matched case-insensitively (e.g. `ticket_priority`). Filtering still works on a redacted field; it just never gets disclosed. Default: none. |
+| `ITFLOW_HIDDEN_FIELDS` | no | Comma-separated field names removed from tool *inputs*, matched case-insensitively (e.g. `ticket_priority`). The AI cannot set a hidden field, so ITFlow's own default applies. Required fields are never hidden. Default: none. |
+| `ITFLOW_PUBLIC_REPLIES_ONLY` | no | `true` (default) or `false`. When true, `ticket_replies_read` returns Public replies only, so internal engineer notes are never exposed. The reply type is pinned server-side and is not a tool parameter. |
 | `ITFLOW_VERIFY_SSL` | no | `true` (default) or `false`. Set `false` only for self-signed local test instances. |
 | `ITFLOW_TIMEOUT` | no | HTTP timeout in seconds (default `30`). |
 | `ITFLOW_MAX_RETRIES` | no | Extra retries on transient failures, 429/5xx (default `2`). |
