@@ -10,7 +10,9 @@ read invoices, and more.
 
 Built on the [MCP Python SDK](https://py.sdk.modelcontextprotocol.io) (v2, `MCPServer`).
 
-Tested and confirmed working with ITFlow version 26.08.2.
+The tool surface follows the ITFlow 26.12.4 API reference. The first version was
+written against 26.08.2; authentication was re-checked against a current install,
+which is why the key now travels in a header.
 
 ## Disclaimer
 
@@ -27,28 +29,64 @@ review the code before relying on it, especially for anything security-sensitive
 
 Tools are generated from the module reference in
 [https://docs.itflow.org/api](https://docs.itflow.org/api), with one tool per
-`{module}/{function}.php` endpoint:
 
-| Module | Tools |
-|---|---|
-| `assets` | `assets_read`, `assets_create`, `assets_update`, `assets_delete` |
-| `certificates` | `certificates_read`, `certificates_create` |
-| `clients` | `clients_read`, `clients_create`, `clients_update`, `clients_archive`, `clients_unarchive` |
-| `contacts` | `contacts_read`, `contacts_create`, `contacts_update`, `contacts_delete`, `contacts_archive`, `contacts_unarchive` |
-| `credentials` | `credentials_read`, `credentials_create`, `credentials_update` |
-| `documents` | `documents_read`, `documents_create`, `documents_update` |
-| `domains` | `domains_read` |
-| `expenses` | `expenses_read` |
-| `invoices` | `invoices_read` |
-| `invoice_items` | `invoice_items_read` |
-| `locations` | `locations_read`, `locations_create` |
-| `networks` | `networks_read` |
-| `payments` | `payments_read` |
-| `products` | `products_read` |
-| `quotes` | `quotes_read` |
-| `software` | `software_read` |
-| `tickets` | `tickets_read`, `tickets_create`, `tickets_resolve` |
-| `vendors` | `vendors_read` |
+`{module}/{endpoint}` (197 tools across 38 modules). The columns are the three
+permission levels, so each row shows what you get at each level:
+
+| Module | `read` | `write` | `delete` |
+|---|---|---|---|
+| `clients` | `clients_read` | `clients_create`, `clients_update`, `clients_archive`, `clients_unarchive` | `clients_delete` |
+| `contacts` | `contacts_read` | `contacts_create`, `contacts_update`, `contacts_archive`, `contacts_unarchive` | `contacts_delete` |
+| `contact_notes` | `contact_notes_read` | `contact_notes_create`, `contact_notes_archive`, `contact_notes_unarchive` | `contact_notes_delete` |
+| `portal_invites` | `portal_invites_read` | `portal_invites_create`, `portal_invites_cancel` | — |
+| `tickets` | `tickets_read` | `tickets_create`, `tickets_update`, `tickets_resolve`, `tickets_close`, `tickets_reopen` | `tickets_delete` |
+| `ticket_replies` | `ticket_replies_read` | `ticket_replies_create`, `ticket_replies_update`, `ticket_replies_archive` | — |
+| `ticket_ccs` | `ticket_ccs_read` | `ticket_ccs_create` | `ticket_ccs_delete` |
+| `tasks` | `tasks_read` | `tasks_create`, `tasks_update`, `tasks_complete` | `tasks_delete` |
+| `task_approvals` | — | `task_approvals_create`, `task_approvals_approve` | `task_approvals_delete` |
+| `recurring_tickets` | `recurring_tickets_read` | `recurring_tickets_create`, `recurring_tickets_update`, `recurring_tickets_raise`, `recurring_tickets_status` | `recurring_tickets_delete` |
+| `technicians` | `technicians_read`, `technicians_time` | — | — |
+| `kb_articles` | `kb_articles_read` | `kb_articles_create`, `kb_articles_update`, `kb_articles_archive`, `kb_articles_unarchive` | `kb_articles_delete` |
+| `projects` | `projects_read` | `projects_create`, `projects_update`, `projects_apply_template`, `projects_complete`, `projects_reopen`, `projects_archive`, `projects_unarchive` | `projects_delete` |
+| `assets` | `assets_read` | `assets_create`, `assets_update`, `assets_archive`, `assets_unarchive` | `assets_delete` |
+| `asset_interfaces` | `asset_interfaces_read` | `asset_interfaces_create`, `asset_interfaces_update` | `asset_interfaces_delete` |
+| `asset_notes` | `asset_notes_read` | `asset_notes_create`, `asset_notes_archive`, `asset_notes_unarchive` | `asset_notes_delete` |
+| `networks` | `networks_read` | `networks_create`, `networks_update`, `networks_archive`, `networks_unarchive` | `networks_delete` |
+| `network_ips` | `network_ips_read` | `network_ips_create`, `network_ips_update` | `network_ips_delete` |
+| `credentials` | `credentials_read` | `credentials_create`, `credentials_update`, `credentials_archive`, `credentials_unarchive` | `credentials_delete` |
+| `software` (licenses) | `software_read` | `software_create`, `software_update`, `software_archive`, `software_unarchive`, `software_seats`, `software_renew` | `software_delete` |
+| `software_keys` | `software_keys_read` | `software_keys_update` | `software_keys_delete` |
+| `domains` | `domains_read` | `domains_create`, `domains_update`, `domains_archive`, `domains_unarchive` | `domains_delete` |
+| `certificates` | `certificates_read` | `certificates_create`, `certificates_update`, `certificates_archive`, `certificates_unarchive` | `certificates_delete` |
+| `services` | `services_read` | `services_create`, `services_update`, `services_archive`, `services_unarchive` | `services_delete` |
+| `documents` | `documents_read` | `documents_create`, `documents_update`, `documents_archive`, `documents_unarchive` | `documents_delete` |
+| `files` | `files_read` | `files_create`, `files_update`, `files_archive`, `files_unarchive` | `files_delete` |
+| `folders` | `folders_read` | `folders_create`, `folders_update` | `folders_delete` |
+| `invoices` | `invoices_read` | `invoices_create`, `invoices_update`, `invoices_send`, `invoices_mark_sent`, `invoices_cancel` | `invoices_delete` |
+| `invoice_items` | `invoice_items_read` | `invoice_items_create`, `invoice_items_update` | `invoice_items_delete` |
+| `quotes` | `quotes_read` | `quotes_create`, `quotes_update`, `quotes_send`, `quotes_mark_sent`, `quotes_accept`, `quotes_decline`, `quotes_invoice` | `quotes_delete` |
+| `quote_items` | `quote_items_read` | `quote_items_create`, `quote_items_update` | `quote_items_delete` |
+| `products` | `products_read` | `products_create`, `products_update`, `products_archive`, `products_unarchive` | `products_delete` |
+| `payments` | `payments_read` | `payments_create`, `payments_update`, `payments_send` | `payments_delete` |
+| `recurring_invoices` | `recurring_invoices_read` | `recurring_invoices_update`, `recurring_invoices_status` | `recurring_invoices_delete` |
+| `locations` | `locations_read` | `locations_create`, `locations_update`, `locations_archive`, `locations_unarchive` | `locations_delete` |
+| `vendors` | `vendors_read` | `vendors_create`, `vendors_update`, `vendors_archive`, `vendors_unarchive` | `vendors_delete` |
+| `expenses` | `expenses_read` | `expenses_create`, `expenses_update` | `expenses_delete` |
+| `taxes` | `taxes_read` | — | — |
+
+Not covered, on purpose:
+
+- **Modules not mapped:** contracts, calendar and trips, tags, categories, and
+  roles. Their field lists were not checked against the docs, and a guessed
+  field list is worse than an absent module.
+- **List and object fields.** ITFlow takes some values as lists or objects: an
+  invoice's `items`, an asset's `asset_specs`, a license's `software_keys`, a
+  recurring ticket's `tasks`, a quote's `recurring`, and tag or category lists.
+  This server passes scalar values only, so those fields are left out or
+  described in the tool's notes. For an invoice or a quote, create it with no
+  lines and add them through `invoice_items` or `quote_items`.
+- **`files/download.php`**, which answers with the file itself rather than the
+  JSON envelope.
 
 Plus two helper tools (always available, regardless of permissions):
 
@@ -81,13 +119,17 @@ Notes from the ITFlow docs that the server enforces or documents:
 ## Tool permissions
 
 The AI only gets tools it is allowed to use. `MCP_TOOL_PERMISSIONS` gates tools
-by what the underlying ITFlow call does to an object:
+by what the underlying ITFlow call does to a record:
 
 | Level | What it allows | Example tools |
 |---|---|---|
-| `read` | List/fetch records only. Changes nothing. | `clients_read`, `assets_read`, `invoices_read` |
-| `write` | Create or modify records. Reversible in practice (records can be edited or unarchived), but the AI **will change your data** when it calls them. | `tickets_create`, `contacts_update`, `clients_archive`, `tickets_resolve` |
-| `delete` | **Permanently remove records.** Deletions cannot be undone. | `assets_delete`, `contacts_delete` |
+| `read` | List or fetch records. Changes nothing. | `clients_read`, `assets_read`, `invoices_read`, `technicians_time` |
+| `write` | Create a record, change one, or move it between states. State changes such as archive, resolve, cancel and send can be undone, but the AI **will change your data** when it calls them. | `tickets_create`, `clients_update`, `projects_archive`, `invoices_send`, `quotes_accept` |
+| `delete` | **Permanently remove a record.** Deletions cannot be undone. | `assets_delete`, `contacts_delete`, `invoices_delete` |
+
+A state change sits in `write` rather than `delete` because it can be reversed:
+an archived client can be unarchived, and a cancelled invoice stays on file.
+Only removing a record is a level of its own.
 
 ```bash
 MCP_TOOL_PERMISSIONS=read              # AI can only look at data (default)
@@ -109,10 +151,13 @@ How it works:
   permission set, so you (or the agent) can verify what is enabled.
 
 > **Warning:** enabling `delete` lets the AI permanently delete records in
-> your ITFlow instance (assets and contacts, including related data such as
-> asset network interfaces). Only enable it deliberately, and consider
+> your ITFlow instance, including related data such as an asset's network
+> interfaces or an invoice's payments. Only enable it deliberately, and consider
 > scoping `ITFLOW_API_KEY` to a single client as a safety net. `itflow-mcp-server check`
 > also prints a warning to the console when delete permission is active.
+
+Many ITFlow delete endpoints refuse until the record is archived, so an agent
+with `delete` normally needs `write` as well. Each tool's description says so.
 
 ## Quick start
 

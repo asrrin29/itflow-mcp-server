@@ -118,7 +118,7 @@ async def test_stdio_tool_list_and_calls(mock):
             "invoices_read",
         }
         assert expected <= names, f"missing tools: {expected - names}"
-        assert len(names) == 40
+        assert names == _expected_tools("read", "write", "delete")
 
         # status + ping (live call against mock ITFlow)
         data = _tool_text(await client.call_tool("itflow_status", {"ping": True}))
@@ -154,6 +154,19 @@ async def test_stdio_tool_list_and_calls(mock):
         assert {m["name"] for m in data["modules"]} >= {"clients", "tickets", "assets"}
 
 
+async def test_stdio_state_change_and_custom_endpoint(mock):
+    """A write-tier state change and a GET on a non-read endpoint both reach the
+    endpoint the spec names, not one guessed from the function name."""
+    env = _env(mock, MCP_TOOL_PERMISSIONS="read,write")
+    async with Client(_server_params(env)) as client:
+        # tickets/close.php - a write that is not create or update
+        data = _tool_text(await client.call_tool("tickets_close", {"ticket_id": 7, "client_id": 1}))
+        assert data["message"] == "tickets/close ok"
+        # technicians/time.php - a GET on an endpoint that is not read.php
+        data = _tool_text(await client.call_tool("technicians_time", {"year": 2026}))
+        assert data["success"] == "True"
+
+
 async def test_stdio_missing_required_arg_rejected(mock):
     env = _env(mock, MCP_TOOL_PERMISSIONS="read,write")
     async with Client(_server_params(env)) as client:
@@ -176,28 +189,38 @@ async def test_stdio_bad_itflow_key_returns_tool_error(mock):
 # tools are not registered, so they never appear in tools/list.
 # ---------------------------------------------------------------------------
 
-READ_ONLY_TOOLS = {
-    "itflow_status",
-    "itflow_list_modules",
-    "assets_read",
-    "clients_read",
-    "contacts_read",
-    "credentials_read",
-    "documents_read",
-    "domains_read",
-    "expenses_read",
-    "invoices_read",
-    "invoice_items_read",
-    "locations_read",
-    "networks_read",
-    "payments_read",
-    "products_read",
-    "quotes_read",
-    "software_read",
-    "tickets_read",
-    "vendors_read",
-    "certificates_read",
-}
+# The tool names a given set of permissions should produce, worked out from the
+# specs rather than written out, so a new module is covered the moment it is
+# added and a function with no permission tier fails the check below.
+HELPER_TOOLS = {"itflow_status", "itflow_list_modules"}
+
+
+def _expected_tools(*tiers: str) -> set[str]:
+    from itflow_mcp_server.server import ACTION_TIER
+    from itflow_mcp_server.specs import all_functions
+
+    return HELPER_TOOLS | {
+        f"{module.name}_{fn.name}"
+        for module, fn in all_functions()
+        if ACTION_TIER[fn.name] in tiers
+    }
+
+
+def test_every_spec_function_has_a_permission_tier():
+    from itflow_mcp_server.server import ACTION_TIER
+    from itflow_mcp_server.specs import all_functions
+
+    untiered = sorted({fn.name for _, fn in all_functions()} - ACTION_TIER.keys())
+    assert not untiered, f"functions with no permission tier: {untiered}"
+
+
+def test_every_tier_name_is_known():
+    from itflow_mcp_server.server import ACTION_TIER, TIER_DESCRIPTIONS
+
+    assert set(ACTION_TIER.values()) <= set(TIER_DESCRIPTIONS)
+
+
+READ_ONLY_TOOLS = _expected_tools("read")
 
 
 async def _tool_names(mock, **extra) -> set[str]:
@@ -208,8 +231,8 @@ async def _tool_names(mock, **extra) -> set[str]:
 
 
 async def test_stdio_read_only_by_default(mock):
-    # No MCP_TOOL_PERMISSIONS set -> read-only: 18 read + 2 helper tools,
-    # no create/update/archive/resolve/delete tools at all.
+    # No MCP_TOOL_PERMISSIONS set -> read-only: the read-tier tools plus the two
+    # helper tools, and nothing that changes a record.
     names = await _tool_names(mock)
     assert names == READ_ONLY_TOOLS
     assert "tickets_create" not in names
@@ -220,17 +243,20 @@ async def test_stdio_read_write_permissions(mock):
     names = await _tool_names(mock, MCP_TOOL_PERMISSIONS="read,write")
     # write-tier tools are exposed ...
     assert {"tickets_create", "clients_update", "contacts_archive", "tickets_resolve"} <= names
+    # State changes are write-tier too: sending an invoice and closing a ticket
+    # change a record but can be undone.
+    assert {"invoices_send", "tickets_close", "quotes_accept", "recurring_invoices_status"} <= names
     # ...but delete-tier tools are still hidden
     assert "assets_delete" not in names
     assert "contacts_delete" not in names
-    assert len(names) == len(READ_ONLY_TOOLS) + 18  # 18 write-tier tools
+    assert names == _expected_tools("read", "write")
 
 
 async def test_stdio_delete_permission_exposes_delete_tools(mock):
     names = await _tool_names(mock, MCP_TOOL_PERMISSIONS="read,write,delete")
     assert "assets_delete" in names
     assert "contacts_delete" in names
-    assert len(names) == 40  # all tools
+    assert names == _expected_tools("read", "write", "delete")  # all tools
 
 
 async def test_stdio_status_reports_permissions(mock):

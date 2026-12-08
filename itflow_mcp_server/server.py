@@ -45,24 +45,43 @@ logger = logging.getLogger("itflow_mcp_server")
 
 TYPE_MAP: dict[str, str] = {"int": "int", "str": "str", "float": "float", "bool": "bool"}
 
-# Permission tier for each ITFlow function, by what it does to an object.
+# Permission tier for each ITFlow function, by what it does to a record.
 #   read   - fetches records, changes nothing
-#   write  - creates or modifies records (archive/unarchive/resolve change
-#            state but are reversible, so they are not destructive)
-#   delete - permanently removes records
+#   write  - creates a record, changes one, or moves it between states. Archive,
+#            resolve, cancel and the like are reversible, so they are not
+#            destructive.
+#   delete - permanently removes a record
+# Every function named in specs.py must appear here. The test suite asserts it,
+# so a new function cannot be added without deciding its tier.
 ACTION_TIER: dict[str, str] = {
     "read": "read",
+    "time": "read",
     "create": "write",
     "update": "write",
     "archive": "write",
     "unarchive": "write",
     "resolve": "write",
+    "close": "write",
+    "reopen": "write",
+    "complete": "write",
+    "apply_template": "write",
+    "raise": "write",
+    "status": "write",
+    "seats": "write",
+    "renew": "write",
+    "approve": "write",
+    "send": "write",
+    "mark_sent": "write",
+    "cancel": "write",
+    "accept": "write",
+    "decline": "write",
+    "invoice": "write",
     "delete": "delete",
 }
 
 TIER_DESCRIPTIONS: dict[str, str] = {
     "read": "read tools (list/fetch records only)",
-    "write": "write tools (create/update/archive/unarchive/resolve)",
+    "write": "write tools (create, update, and state changes such as archive, resolve, send)",
     "delete": "delete tools (permanently remove records)",
 }
 
@@ -131,22 +150,27 @@ def _decrypt_password(config: Config) -> dict[str, Any] | None:
 
 
 def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Callable:
+    needs_decrypt_password = module.name == "credentials"
+
     async def impl(**kwargs: Any) -> dict[str, Any]:
         args = {k: v for k, v in kwargs.items() if v is not None}
         client = await state.get_client()
         try:
-            if fn.name == "read":
-                payload = await client.read(
+            if fn.method == "GET":
+                # A GET carries its values in the query string, except for the
+                # values ITFlow only reads from the body.
+                payload = await client.call(
                     module.name,
+                    fn.path or f"{fn.name}.php",
                     args,
-                    json_body=_decrypt_password(state.config) if module.name == "credentials" else None,
+                    json_body=_decrypt_password(state.config) if needs_decrypt_password else None,
                 )
             else:
                 payload = await client.post(
                     module.name,
-                    fn.name,
+                    fn.path or f"{fn.name}.php",
                     args,
-                    include_api_key_password=(module.name == "credentials"),
+                    include_api_key_password=needs_decrypt_password,
                 )
         except (ITFlowError, ConfigError) as exc:
             raise ToolError(str(exc)) from exc
@@ -156,14 +180,16 @@ def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Call
 
 
 def _tool_annotations(module: ModuleSpec, fn: FunctionSpec) -> ToolAnnotations:
-    """Best-effort ToolAnnotations from the function semantics."""
-    if fn.name == "read":
+    """Best-effort ToolAnnotations from the function's permission tier."""
+    tier = ACTION_TIER[fn.name]
+    if tier == "read":
         return ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=True)
-    if fn.name == "delete":
+    if tier == "delete":
         return ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=True)
-    if fn.name in ("archive", "unarchive", "resolve"):
-        return ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
-    return ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True)
+    # Writes are not destructive. A state change such as archive or cancel can be
+    # undone, so it is idempotent; a create is not.
+    idempotent = fn.name != "create"
+    return ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=idempotent, open_world_hint=True)
 
 
 def _permission_summary(config: Config) -> str:
@@ -186,15 +212,18 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
         title="ITFlow MCP Server",
         description=(
             "MCP server for ITFlow, the open source PSA for small businesses. "
-            "Exposes the ITFlow v1 REST API (clients, contacts, tickets, assets, "
-            "credentials, invoices, and more) as tools for AI agents."
+            "Exposes the ITFlow v1 REST API (clients, contacts, tickets, projects, "
+            "assets, credentials, licenses, invoices, expenses, and more) as tools "
+            "for AI agents."
         ),
         instructions=(
             "Tools are named {module}_{function} and mirror ITFlow v1 API endpoints "
             "(https://docs.itflow.org/api). Reads return up to 50 records by default; "
-            "use limit/offset to paginate. When the API key has all-client scope, "
-            "pass client_id on create/update/delete calls. Use itflow_status to "
-            "verify connectivity and itflow_list_modules to discover what is available. "
+            "use limit/offset to paginate. Pass client_id on a write: the key acts as "
+            "its agent, so a write has to name a client that agent can see. Many "
+            "delete endpoints need the record archived first, which is an archive "
+            "call. Use itflow_status to verify connectivity and itflow_list_modules "
+            "to discover what is available. "
             f"Tool permissions for this server ({_permission_summary(config)})."
         ),
         version=SERVER_VERSION,

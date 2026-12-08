@@ -4,9 +4,10 @@ Implements just enough of the documented response contract
 (https://docs.itflow.org/api) to exercise the MCP server:
 - the key is read from the X-API-Key header, on reads and writes alike
 - a key sent as a query parameter is refused with 401, as ITFlow does
-- GET  /api/v1/{module}/read.php      (api_key_decrypt_password travels in a
-                                       JSON body for the credentials module)
-- POST /api/v1/{module}/{function}.php
+- GET  /api/v1/{module}/{endpoint}    (read.php, and time.php for technicians;
+                                       api_key_decrypt_password travels in a JSON
+                                       body for the credentials module)
+- POST /api/v1/{module}/{endpoint}
 - standard {"success", "message", "count", "data"} envelope
 """
 
@@ -39,14 +40,6 @@ def _header_key(request: Request) -> str:
     return request.headers.get("X-API-Key", "")
 
 
-async def _json_body(request: Request) -> dict[str, Any]:
-    """A GET may carry a body: ITFlow reads the credentials decrypt password there."""
-    try:
-        return await request.json()
-    except (ValueError, AssertionError, RuntimeError):
-        return {}
-
-
 async def _read(request: Request) -> JSONResponse:
     if _header_key(request) != VALID_KEY:
         return _unauthorized()
@@ -68,7 +61,15 @@ async def _read(request: Request) -> JSONResponse:
     return JSONResponse({"success": "True", "message": "Success", "count": 0, "data": []})
 
 
-async def _write(request: Request) -> JSONResponse:
+async def _json_body(request: Request) -> dict[str, Any]:
+    """A GET may carry a body (ITFlow reads credentials' decrypt password there)."""
+    try:
+        return await request.json()
+    except (ValueError, AssertionError, RuntimeError):
+        return {}
+
+
+async def _create(request: Request) -> JSONResponse:
     body = await _json_body(request)
     if _header_key(request) != VALID_KEY:
         return _unauthorized()
@@ -81,16 +82,26 @@ async def _write(request: Request) -> JSONResponse:
     )
 
 
+async def _post(request: Request) -> JSONResponse:
+    # any POST function that is not create (update/delete/resolve/archive)
+    return await _create(request)
+
+
 async def _health(request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 
+async def _endpoint(request: Request) -> JSONResponse:
+    if request.method == "GET":
+        return await _read(request)
+    return await _create(request)
+
+
 routes = [
     Route("/health", _health),
-    Route("/api/v1/{module}/read.php", _read, methods=["GET"]),
-    Route("/api/v1/{module}/create.php", _write, methods=["POST"]),
-    # any other POST function (update/delete/resolve/archive)
-    Route("/api/v1/{module}/{fn}.php", _write, methods=["POST"]),
+    # One route for every module endpoint, so a read and a write such as
+    # tickets/close.php are both served.
+    Route("/api/v1/{module}/{fn}.php", _endpoint, methods=["GET", "POST"]),
 ]
 
 app = Starlette(routes=routes)

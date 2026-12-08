@@ -61,14 +61,15 @@ class ITFlowClient:
     # Core request handling
     # ------------------------------------------------------------------
 
-    async def read(
+    async def call(
         self,
         module: str,
+        endpoint: str,
         params: dict[str, Any] | None = None,
         *,
         json_body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """GET ``/{module}/read.php`` and return the parsed JSON payload.
+        """GET ``/{module}/{endpoint}`` and return the parsed JSON payload.
 
         The key rides in the ``X-API-Key`` header the client sets for every
         request. ITFlow answers 401 for a key sent as ``?api_key=``, because
@@ -81,12 +82,22 @@ class ITFlowClient:
         query: dict[str, Any] = {}
         if params:
             query.update({k: v for k, v in params.items() if v is not None and v != ""})
-        return await self._request("GET", f"/{module}/read.php", query=query, json_body=json_body)
+        return await self._request("GET", f"/{module}/{endpoint}", query=query, json_body=json_body)
+
+    async def read(
+        self,
+        module: str,
+        params: dict[str, Any] | None = None,
+        *,
+        json_body: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """GET ``/{module}/read.php``."""
+        return await self.call(module, "read.php", params, json_body=json_body)
 
     async def post(
         self,
         module: str,
-        function: str,
+        endpoint: str,
         data: dict[str, Any] | None = None,
         *,
         include_api_key_password: bool = False,
@@ -101,7 +112,7 @@ class ITFlowClient:
             body["api_key_decrypt_password"] = self._config.itflow_api_key_password
         if data:
             body.update({k: v for k, v in data.items() if v is not None and v != ""})
-        return await self._request("POST", f"/{module}/{function}.php", json_body=body)
+        return await self._request("POST", f"/{module}/{endpoint}", json_body=body)
 
     async def _request(
         self,
