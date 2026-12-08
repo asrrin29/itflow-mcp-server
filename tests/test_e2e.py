@@ -220,6 +220,40 @@ def test_every_tier_name_is_known():
     assert set(ACTION_TIER.values()) <= set(TIER_DESCRIPTIONS)
 
 
+# ITFlow answers 400 and names them when these reads are called bare; the list
+# was read from a live 26.12 instance. A read whose endpoint demands a filter has
+# to say which filter it wants, so the agent gets the instruction up front.
+FILTER_REQUIRED_READS: dict[str, tuple[str, ...]] = {
+    "contact_notes": ("contact_id", "contact_note_id"),
+    "portal_invites": ("client_id",),
+    "tasks": ("ticket_id", "task_id"),
+    "ticket_ccs": ("ticket_id", "ticket_cc_id"),
+    "asset_interfaces": ("asset_id", "interface_id"),
+    "asset_notes": ("asset_id", "asset_note_id"),
+    "network_ips": ("network_id", "ip_id"),
+    "software_keys": ("software_id", "software_key_id"),
+    "invoice_items": ("invoice_id", "item_id"),
+    "quote_items": ("quote_id", "item_id"),
+}
+
+
+def test_filter_required_reads_name_their_filters():
+    from itflow_mcp_server.specs import MODULES
+
+    by_name = {m.name: m for m in MODULES}
+    for module_name, filters in FILTER_REQUIRED_READS.items():
+        module = by_name[module_name]
+        read_fn = next(fn for fn in module.functions if fn.name == "read")
+        text = read_fn.notes
+        assert "needs" in text, f"{module_name}/read does not say it needs a filter"
+        for field_name in filters:
+            assert field_name in text, f"{module_name}/read note omits {field_name}"
+        # The filters it names have to be parameters the tool actually takes.
+        declared = {f.name for f in read_fn.fields}
+        missing = [f for f in filters if f not in declared]
+        assert not missing, f"{module_name}/read names filters not in its fields: {missing}"
+
+
 READ_ONLY_TOOLS = _expected_tools("read")
 
 

@@ -2,7 +2,15 @@
 
 The specs drive automatic generation of MCP tools: one tool per
 ``{module}_{function}`` pair. Field lists follow the module reference at
-https://docs.itflow.org/api (ITFlow 26.12.4).
+https://docs.itflow.org/api (ITFlow 26.12.4), and were checked against a live
+26.12 install. All 197 endpoints answer, and 99 of the 105 ``read`` lookups were
+confirmed to filter. ITFlow ignores a parameter it does not know, and answers a
+known one with either no match or a rejected value, so either answer proves the
+name. Six lookups proved nothing there: the ``archived`` filters on
+``kb_articles``, ``taxes`` and ``technicians``, the ``published`` filter on
+``kb_articles``, and ``type`` and ``include_archived`` on ``ticket_replies``.
+They are kept as the docs describe them. No write was exercised, so no write
+field name is confirmed this way.
 
 Conventions
 -----------
@@ -14,7 +22,9 @@ Conventions
 - An update takes any of the fields its create takes, so the create tuple is
   reused instead of copied.
 - ``notes`` carries what the agent must know before calling: the role area the
-  key needs, or a precondition such as "archive it first".
+  key needs, a precondition such as "archive it first", or the filter a read
+  endpoint insists on. ``tests/test_e2e.py`` asserts the filter notes are there,
+  so a note cannot go missing while the endpoint still demands a filter.
 - ``endpoint`` names the endpoint file when it is not ``{name}.php``. Only
   ``technicians/time.php`` needs it.
 
@@ -359,7 +369,7 @@ MODULES: tuple[ModuleSpec, ...] = (
                     f("contact_id", "int", "This contact's notes, newest first."),
                     CLIENT_ID,
                 ),
-                notes="Archived notes are listed too.",
+                notes="Archived notes are listed too. This endpoint needs contact_id or contact_note_id.",
             ),
             fn(
                 "create",
@@ -382,7 +392,7 @@ MODULES: tuple[ModuleSpec, ...] = (
         functions=(
             read(
                 (CLIENT_ID,),
-                notes="Lists the client's invites nobody has accepted yet, newest first. Taking client_id is required.",
+                notes="Lists the client's invites nobody has accepted yet, newest first. This endpoint needs client_id.",
             ),
             fn(
                 "create",
@@ -410,7 +420,7 @@ MODULES: tuple[ModuleSpec, ...] = (
                     f("ticket_id", "int", "Get one ticket, with its status name and colour."),
                     CLIENT_ID,
                 ),
-                notes="The list has every ticket, new through closed. ticket_status is a number: 1 New, 2 Open, 3 On Hold, 4 Resolved, 5 Closed, then any you added.",
+                notes="The list has every ticket, new through closed. ticket_status is a number: 1 New, 2 Open, 3 On Hold, 4 Resolved, 5 Closed, then any you added."
             ),
             fn(
                 "create",
@@ -479,6 +489,7 @@ MODULES: tuple[ModuleSpec, ...] = (
                     f("ticket_id", "int", "This ticket's CCs, as they were added."),
                     CLIENT_ID,
                 ),
+                notes="This endpoint needs ticket_id or ticket_cc_id.",
             ),
             fn(
                 "create",
@@ -514,7 +525,7 @@ MODULES: tuple[ModuleSpec, ...] = (
                     f("ticket_id", "int", "This ticket's tasks, in their order."),
                     CLIENT_ID,
                 ),
-                notes="Each task carries its approvals. task_completion_estimate is in minutes.",
+                notes="Each task carries its approvals. task_completion_estimate is in minutes. This endpoint needs ticket_id or task_id.",
             ),
             fn(
                 "create",
@@ -802,7 +813,7 @@ MODULES: tuple[ModuleSpec, ...] = (
                     f("asset_id", "int", "This asset's interfaces."),
                     CLIENT_ID,
                 ),
-                notes="Each interface carries its network_name and connected_to: the interface at the other end of the cable, or null.",
+                notes="Each interface carries its network_name and connected_to: the interface at the other end of the cable, or null. This endpoint needs asset_id or interface_id.",
             ),
             fn(
                 "create",
@@ -853,7 +864,7 @@ MODULES: tuple[ModuleSpec, ...] = (
                     f("asset_id", "int", "This asset's notes, newest first."),
                     CLIENT_ID,
                 ),
-                notes="Archived notes are listed too. Each has the name of the agent who wrote it.",
+                notes="Archived notes are listed too. Each has the name of the agent who wrote it. This endpoint needs asset_id or asset_note_id.",
             ),
             fn(
                 "create",
@@ -899,6 +910,7 @@ MODULES: tuple[ModuleSpec, ...] = (
                     f("network_id", "int", "This network's addresses, lowest first."),
                     CLIENT_ID,
                 ),
+                notes="This endpoint needs network_id or ip_id.",
             ),
             fn(
                 "create",
@@ -999,7 +1011,7 @@ MODULES: tuple[ModuleSpec, ...] = (
                     f("software_id", "int", "This license's keys."),
                     CLIENT_ID,
                 ),
-                notes="Each key lists the assets and contacts it is handed to.",
+                notes="Each key lists the assets and contacts it is handed to. This endpoint needs software_id or software_key_id.",
             ),
             fn(
                 "update",
@@ -1398,6 +1410,7 @@ MODULES: tuple[ModuleSpec, ...] = (
                     f("quote_id", "int", "This quote's lines, in their order."),
                     CLIENT_ID,
                 ),
+                notes="Each line comes with its tax rate's tax_name and tax_percent. This endpoint needs quote_id or item_id.",
             ),
             fn(
                 "create",
