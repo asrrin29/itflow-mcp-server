@@ -3,11 +3,14 @@
 ITFlow API overview (https://docs.itflow.org/api):
 
 - Base URL: ``{base}/api/v1/{module}/{function}.php``
-- Auth: ``api_key`` query parameter for GET, JSON body field for POST.
+- Auth: the ``X-API-Key`` header on every request, reads and writes alike.
+  A key sent as ``?api_key=`` is refused with HTTP 401, because request URLs
+  reach web server access logs. A key in a JSON body as ``api_key`` is still
+  accepted on POST, so writes send both.
 - Standard response: ``{"success": "True"|"False", "message": str,
   "count": int, "data": [...]}``.
 - Reads default to 50 rows; paginate with ``limit``/``offset``.
-- POSTs require ``client_id`` when the key has all-client scope.
+- POSTs require ``client_id`` when the key can see every client.
 """
 
 from __future__ import annotations

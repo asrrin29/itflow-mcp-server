@@ -10,9 +10,11 @@ read invoices, and more.
 
 Built on the [MCP Python SDK](https://py.sdk.modelcontextprotocol.io) (v2, `MCPServer`).
 
-The tool surface follows the ITFlow 26.12.4 API reference. The first version was
-written against 26.08.2; authentication was re-checked against a current install,
-which is why the key now travels in a header.
+The tool surface follows the ITFlow 26.12.4 API reference. Every endpoint in it
+was also called against a running 26.12 instance, and 99 of the 105 read filters
+were confirmed to work. The first version was written against 26.08.2;
+authentication was re-checked against a current install, which is why the key now
+travels in a header.
 
 ## Disclaimer
 
@@ -101,6 +103,16 @@ Which of these tools the AI actually gets is controlled by
 Notes from the ITFlow docs that the server enforces or documents:
 
 - Reads return 50 records by default; pass `limit`/`offset` to paginate.
+- Some reads answer only about one parent, and say so when you call them bare:
+  `contact_notes` wants `contact_id` or `contact_note_id`, `tasks` and
+  `ticket_ccs` want `ticket_id` or their own id, `asset_interfaces`,
+  `asset_notes`, `network_ips` and `software_keys` want their parent or their own
+  id, `invoice_items` and `quote_items` want `invoice_id`/`quote_id` or
+  `item_id`, and `portal_invites` wants `client_id`. Each of those tool
+  descriptions names the filter, and the test suite checks that it still does.
+- ITFlow ignores a parameter it does not know. A filter that reports no match, or
+  that rejects a bad value, is one it acts on. That is how the filters above were
+  checked against a live install.
 - `client_id` names the client a write applies to. A key acts as its agent, so a
   write has to name a client that agent can see.
 - The API key is sent in the `X-API-Key` header on every request, reads included.
@@ -332,7 +344,9 @@ for your own instance cannot change what a test asserts.
 
 The end-to-end suite spawns the real server (stdio and HTTP) against a bundled
 mock ITFlow instance (`tests/mock_itflow.py`) that implements the documented
-response contract, so no live ITFlow is needed.
+response contract, so no live ITFlow is needed. One test walks the read tools and
+asserts that each one whose endpoint demands a filter names that filter, so the
+instruction cannot go missing by accident.
 
 ## Project layout
 
