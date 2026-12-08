@@ -24,20 +24,22 @@ def make_config(**overrides) -> Config:
 
 
 def client_with(handler) -> ITFlowClient:
-    config = make_config()
-    client = ITFlowClient(config)
-    client._client = httpx.AsyncClient(
-        base_url=config.api_base,
-        transport=httpx.MockTransport(handler),
-    )
+    """Build the real client and only swap its transport.
+
+    Replacing the transport, rather than the whole AsyncClient, keeps the
+    headers the client sets for itself under test.
+    """
+    client = ITFlowClient(make_config())
+    client._client._transport = httpx.MockTransport(handler)
     return client
 
 
-async def test_read_sends_api_key_and_params():
+async def test_read_authenticates_by_header_and_never_by_query():
     seen = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["url"] = str(request.url)
+        seen["header"] = request.headers.get("x-api-key", "")
         return httpx.Response(
             200,
             json={"success": "True", "count": 1, "data": [{"client_id": "1", "client_name": "ACME"}]},
@@ -50,10 +52,36 @@ async def test_read_sends_api_key_and_params():
         await client.aclose()
     assert payload["success"] == "True"
     assert payload["count"] == 1
-    assert "api_key=test-key" in seen["url"]
+    assert seen["header"] == "test-key"
+    # ITFlow answers 401 for a key in the URL, so it must never appear there.
+    assert "api_key" not in seen["url"]
     assert "limit=5" in seen["url"]
     assert "client_name=ACME" in seen["url"]
     assert seen["url"].startswith("https://itflow.example.com/api/v1/clients/read.php")
+
+
+async def test_credentials_read_sends_decrypt_password_in_body():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        seen["url"] = str(request.url)
+        seen["body"] = json.loads(request.content) if request.content else {}
+        return httpx.Response(200, json={"success": "True", "count": 0, "data": []})
+
+    client = client_with(handler)
+    try:
+        await client.read(
+            "credentials",
+            {"credential_id": 1},
+            json_body={"api_key_decrypt_password": "test-pwd"},
+        )
+    finally:
+        await client.aclose()
+    assert seen["body"]["api_key_decrypt_password"] == "test-pwd"
+    assert "api_key_decrypt_password" not in seen["url"]
+    assert "credential_id=1" in seen["url"]
 
 
 async def test_read_strips_empty_params():
@@ -79,6 +107,7 @@ async def test_post_sends_json_body_with_api_key():
         import json
 
         seen["body"] = json.loads(request.content)
+        seen["header"] = request.headers.get("x-api-key", "")
         seen["content_type"] = request.headers.get("content-type", "")
         return httpx.Response(
             200, json={"success": "True", "count": "1", "data": [{"insert_id": 42}]}
@@ -92,6 +121,7 @@ async def test_post_sends_json_body_with_api_key():
     finally:
         await client.aclose()
     assert payload["data"][0]["insert_id"] == 42
+    assert seen["header"] == "test-key"
     assert seen["body"]["api_key"] == "test-key"
     assert seen["body"]["client_id"] == 7
     assert seen["body"]["ticket_subject"] == "Printer offline"

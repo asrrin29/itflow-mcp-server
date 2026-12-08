@@ -59,13 +59,21 @@ class MockITFlow:
             await self._task
 
 
+# Settings a test decides for itself. They are dropped from the inherited
+# environment so a developer's shell or .env cannot change what a test asserts.
+_TEST_OWNED = ("MCP_TOOL_PERMISSIONS", "MCP_API_KEY", "MCP_HTTP_PORT", "MCP_HTTP_HOST")
+
+
 def _env(mock: MockITFlow, **extra) -> dict[str, str]:
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items() if k not in _TEST_OWNED}
     env.update(
         ITFLOW_BASE_URL=mock.base_url,
         ITFLOW_API_KEY="mock-itflow-key",
         ITFLOW_API_KEY_PASSWORD="mock-decrypt-pwd",
         MCP_LOG_LEVEL="WARNING",
+        # A .env in the project directory belongs to whoever is developing, not
+        # to the test.
+        MCP_DOTENV="off",
     )
     env.update({k: v for k, v in extra.items() if v is not None})
     return env

@@ -42,7 +42,10 @@ class ITFlowClient:
             base_url=config.api_base,
             timeout=httpx.Timeout(config.timeout_seconds),
             verify=config.verify_ssl,
-            headers={"Accept": "application/json"},
+            headers={
+                "Accept": "application/json",
+                "X-API-Key": config.itflow_api_key,
+            },
         )
 
     async def aclose(self) -> None:
@@ -62,19 +65,23 @@ class ITFlowClient:
         self,
         module: str,
         params: dict[str, Any] | None = None,
-        extra_query: dict[str, Any] | None = None,
+        *,
+        json_body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """GET ``/{module}/read.php`` and return the parsed JSON payload.
 
-        ``extra_query`` carries auth-related parameters the docs require in the
-        query string (e.g. ``api_key_decrypt_password`` for credentials).
+        The key rides in the ``X-API-Key`` header the client sets for every
+        request. ITFlow answers 401 for a key sent as ``?api_key=``, because
+        request URLs reach web server access logs.
+
+        ``json_body`` carries values ITFlow reads only from the request body.
+        Reading credentials requires ``api_key_decrypt_password`` there, even
+        though the request is a GET.
         """
-        query: dict[str, Any] = {"api_key": self._config.itflow_api_key}
+        query: dict[str, Any] = {}
         if params:
             query.update({k: v for k, v in params.items() if v is not None and v != ""})
-        if extra_query:
-            query.update({k: v for k, v in extra_query.items() if v})
-        return await self._request("GET", f"/{module}/read.php", query=query)
+        return await self._request("GET", f"/{module}/read.php", query=query, json_body=json_body)
 
     async def post(
         self,
@@ -84,7 +91,11 @@ class ITFlowClient:
         *,
         include_api_key_password: bool = False,
     ) -> dict[str, Any]:
-        """POST ``/{module}/{function}.php`` with a JSON body."""
+        """POST ``/{module}/{function}.php`` with a JSON body.
+
+        The key rides in the ``X-API-Key`` header and, for the benefit of
+        installs older than the header requirement, again as ``api_key``.
+        """
         body: dict[str, Any] = {"api_key": self._config.itflow_api_key}
         if include_api_key_password and self._config.itflow_api_key_password:
             body["api_key_decrypt_password"] = self._config.itflow_api_key_password
@@ -126,7 +137,8 @@ class ITFlowClient:
             if response.status_code == 401:
                 raise ITFlowError(
                     "ITFlow rejected the API key (HTTP 401). "
-                    "Check ITFLOW_API_KEY and that the key has not expired.",
+                    "The key is sent in the X-API-Key header: check "
+                    "ITFLOW_API_KEY and that the key has not expired.",
                     http_status=401,
                     payload=payload,
                 )

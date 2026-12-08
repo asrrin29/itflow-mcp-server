@@ -2,8 +2,11 @@
 
 Implements just enough of the documented response contract
 (https://docs.itflow.org/api) to exercise the MCP server:
-- GET  /api/v1/{module}/read.php?api_key=...
-- POST /api/v1/{module}/{function}.php  (JSON body with api_key)
+- the key is read from the X-API-Key header, on reads and writes alike
+- a key sent as a query parameter is refused with 401, as ITFlow does
+- GET  /api/v1/{module}/read.php      (api_key_decrypt_password travels in a
+                                       JSON body for the credentials module)
+- POST /api/v1/{module}/{function}.php
 - standard {"success", "message", "count", "data"} envelope
 """
 
@@ -25,20 +28,33 @@ _CLIENTS = [
 ]
 
 
-def _auth_ok(request: Request) -> bool:
-    if request.method == "GET":
-        return request.query_params.get("api_key") == VALID_KEY
-    return False  # POST checked after body parse
+def _unauthorized() -> JSONResponse:
+    return JSONResponse(
+        {"success": "False", "message": "Authentication failed. API key is invalid or has expired."},
+        status_code=401,
+    )
+
+
+def _header_key(request: Request) -> str:
+    return request.headers.get("X-API-Key", "")
+
+
+async def _json_body(request: Request) -> dict[str, Any]:
+    """A GET may carry a body: ITFlow reads the credentials decrypt password there."""
+    try:
+        return await request.json()
+    except (ValueError, AssertionError, RuntimeError):
+        return {}
 
 
 async def _read(request: Request) -> JSONResponse:
-    if request.query_params.get("api_key") != VALID_KEY:
-        return JSONResponse(
-            {"success": "False", "message": "Authentication failed. API key is invalid or has expired."},
-            status_code=401,
-        )
+    if _header_key(request) != VALID_KEY:
+        return _unauthorized()
+    if "api_key" in request.query_params:
+        return _unauthorized()
     module = request.url.path.split("/")[3]
-    if module == "credentials" and request.query_params.get("api_key_decrypt_password") != VALID_PWD:
+    body = await _json_body(request)
+    if module == "credentials" and body.get("api_key_decrypt_password") != VALID_PWD:
         return JSONResponse({"success": "False", "message": "Decrypt password invalid."})
     if module == "clients":
         data = _CLIENTS
@@ -52,13 +68,10 @@ async def _read(request: Request) -> JSONResponse:
     return JSONResponse({"success": "True", "message": "Success", "count": 0, "data": []})
 
 
-async def _create(request: Request) -> JSONResponse:
-    body = await request.json()
-    if body.get("api_key") != VALID_KEY:
-        return JSONResponse(
-            {"success": "False", "message": "Authentication failed. API key is invalid or has expired."},
-            status_code=401,
-        )
+async def _write(request: Request) -> JSONResponse:
+    body = await _json_body(request)
+    if _header_key(request) != VALID_KEY:
+        return _unauthorized()
     module = request.url.path.split("/")[3]
     fn = request.url.path.split("/")[4].replace(".php", "")
     if module == "credentials" and body.get("api_key_decrypt_password") != VALID_PWD:
@@ -68,11 +81,6 @@ async def _create(request: Request) -> JSONResponse:
     )
 
 
-async def _post(request: Request) -> JSONResponse:
-    # any POST function that is not create (update/delete/resolve/archive)
-    return await _create(request)
-
-
 async def _health(request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
@@ -80,8 +88,9 @@ async def _health(request: Request) -> JSONResponse:
 routes = [
     Route("/health", _health),
     Route("/api/v1/{module}/read.php", _read, methods=["GET"]),
-    Route("/api/v1/{module}/create.php", _create, methods=["POST"]),
-    Route("/api/v1/{module}/{fn}.php", _post, methods=["POST"]),
+    Route("/api/v1/{module}/create.php", _write, methods=["POST"]),
+    # any other POST function (update/delete/resolve/archive)
+    Route("/api/v1/{module}/{fn}.php", _write, methods=["POST"]),
 ]
 
 app = Starlette(routes=routes)

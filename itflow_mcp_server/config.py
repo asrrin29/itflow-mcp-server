@@ -31,6 +31,7 @@ ENV_HTTP_PORT = "MCP_HTTP_PORT"
 ENV_ALLOWED_HOSTS = "MCP_ALLOWED_HOSTS"
 ENV_ALLOWED_ORIGINS = "MCP_ALLOWED_ORIGINS"
 ENV_TOOL_PERMISSIONS = "MCP_TOOL_PERMISSIONS"
+ENV_DOTENV = "MCP_DOTENV"
 
 # Tool permission levels, in escalating order. Each level gates a set of
 # tools based on what the underlying ITFlow call does to an object:
@@ -48,6 +49,11 @@ class ConfigError(RuntimeError):
 
 def _load_dotenv() -> None:
     if load_dotenv is None:
+        return
+    # MCP_DOTENV=off skips the .env file, so a caller that sets its own
+    # environment (the test suite, a container) is not changed by a developer's
+    # local .env sitting in the project directory.
+    if (_env_str(ENV_DOTENV) or "").lower() in ("0", "off", "false", "no"):
         return
     # Prefer a .env in the current directory, then the project root.
     candidates = [Path.cwd() / ".env"]

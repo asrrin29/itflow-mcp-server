@@ -123,8 +123,8 @@ def _build_handler_source(fields, impl_name: str) -> str:
 
 
 def _decrypt_password(config: Config) -> dict[str, Any] | None:
-    """ITFlow requires api_key_decrypt_password for ALL credential operations
-    (reads included), so it must ride in the query string on GET requests."""
+    """ITFlow requires api_key_decrypt_password for ALL credential operations,
+    reads included, so it rides in the request body even on a GET."""
     if config.itflow_api_key_password:
         return {"api_key_decrypt_password": config.itflow_api_key_password}
     return None
@@ -139,7 +139,7 @@ def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Call
                 payload = await client.read(
                     module.name,
                     args,
-                    extra_query=_decrypt_password(state.config) if module.name == "credentials" else None,
+                    json_body=_decrypt_password(state.config) if module.name == "credentials" else None,
                 )
             else:
                 payload = await client.post(

@@ -63,12 +63,17 @@ Which of these tools the AI actually gets is controlled by
 Notes from the ITFlow docs that the server enforces or documents:
 
 - Reads return 50 records by default; pass `limit`/`offset` to paginate.
-- `client_id` is required on create/update/delete when the API key has
-  all-client scope.
-- `api_key` is always supplied by the server from `ITFLOW_API_KEY`; it is never
-  a tool parameter.
+- `client_id` names the client a write applies to. A key acts as its agent, so a
+  write has to name a client that agent can see.
+- The API key is sent in the `X-API-Key` header on every request, reads included.
+  ITFlow answers 401 for a key passed as `?api_key=` because request URLs reach
+  web server access logs. Writes also send `api_key` in the JSON body, which
+  ITFlow still accepts, so an older install keeps working. The key comes from
+  `ITFLOW_API_KEY` and is never a tool parameter.
 - `credentials_*` tools automatically send `api_key_decrypt_password` from
-  `ITFLOW_API_KEY_PASSWORD` (ITFlow requires it for all credential operations).
+  `ITFLOW_API_KEY_PASSWORD` in the request body. ITFlow requires it for every
+  credential operation, including reads, so a credential read is a GET with a
+  JSON body.
 - ITFlow's standard response envelope (`success`, `message`, `count`, `data`) is
   returned verbatim; `success: "False"` is surfaced as a tool error so the agent
   can react to it.
@@ -182,6 +187,7 @@ itflow-mcp-server serve-http
 | `ITFLOW_TIMEOUT` | no | HTTP timeout in seconds (default `30`). |
 | `ITFLOW_MAX_RETRIES` | no | Extra retries on transient failures, 429/5xx (default `2`). |
 | `MCP_LOG_LEVEL` | no | `DEBUG`, `INFO`, `WARNING`, `ERROR` (default `INFO`). Logs go to stderr. |
+| `MCP_DOTENV` | no | `off` skips reading a `.env` file, so the process uses only the environment it was given. |
 
 A `.env` file in the working directory (or the project root) is loaded
 automatically if `python-dotenv` is installed; real environment variables always
@@ -274,6 +280,9 @@ docker run --rm -i --env-file .env itflow-mcp-server serve
 ```bash
 pip install -e ".[dev]"
 pytest            # unit tests (mocked ITFlow) + end-to-end tests
+
+The end-to-end tests start the server with `MCP_DOTENV=off`, so a `.env` you keep
+for your own instance cannot change what a test asserts.
 ```
 
 The end-to-end suite spawns the real server (stdio and HTTP) against a bundled
